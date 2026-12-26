@@ -1,3 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Sistem Absensi</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+  <style>
+    :root {
+      --bg: #eaf7ea;
+      --green: #4caf50;
+      --green-dark: #2e7d32;
+      --green-soft: #c8e6c9;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --danger: #d32f2f;
+      --white: #ffffff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f3f4f6; color: var(--text); min-height: 100vh; display: flex; justify-content: center; }
+    .app-shell { width: 100%; max-width: 440px; min-height: 100vh; background: var(--bg); position: relative; overflow-x: hidden; box-shadow: 0 0 24px rgba(0,0,0,0.08); }
+
+    .topbar { display: flex; align-items: center; padding: 14px 16px; }
+    .menu-btn { background: none; border: none; font-size: 26px; cursor: pointer; color: #111; padding: 4px 8px; }
+
+    .view { display: none; padding: 16px 20px 32px; }
+    .view.active { display: block; }
+
+    .login-box { margin-top: 48px; text-align: center; padding: 24px 16px; }
+    .login-box h1 { font-size: 22px; margin-bottom: 10px; color: #111; }
+    .login-box p { font-size: 14px; color: var(--muted); margin-bottom: 24px; }
+    .google-wrap { display: flex; justify-content: center; margin-bottom: 16px; }
+    .input-email { width: 100%; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; margin-bottom: 12px; background: #fff; }
+    .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity .15s, transform .1s; }
+    .btn:active { transform: scale(0.98); }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-green:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-outline { background: #fff; color: var(--green-dark); border: 1.5px solid var(--green); }
+    .btn-stack { display: flex; flex-direction: column; gap: 12px; margin: 18px 0 22px; }
+
+    .brand { text-align: center; margin-bottom: 12px; }
+    .brand-logo { font-size: 26px; font-weight: 900; letter-spacing: 0.5px; color: #b71c1c; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+    .page-title { text-align: center; font-size: 22px; font-weight: 700; color: var(--green-dark); margin: 10px 0 6px; }
+    .greeting { text-align: center; font-size: 15px; font-weight: 600; color: var(--green-dark); }
+    .loc-status { text-align: center; font-size: 13px; color: var(--muted); margin-top: 4px; min-height: 20px; }
+    .loc-status.valid { color: var(--green-dark); font-weight: 600; }
+    .loc-status.invalid { color: var(--danger); }
+
+    .card { background: var(--white); border-radius: 14px; padding: 16px; box-shadow: 0 3px 12px rgba(0,0,0,0.06); margin-bottom: 16px; }
+    .card-title { font-size: 14px; font-weight: 700; text-align: center; margin-bottom: 12px; color: #111; }
+    .sum-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 13.5px; }
+    .sum-row:last-child { border-bottom: none; }
+    .sum-label { color: #374151; }
+    .sum-label.done { color: var(--green-dark); font-weight: 600; }
+    .sum-time { font-variant-numeric: tabular-nums; color: #111; }
+    .sum-late { color: var(--danger); font-weight: 600; font-size: 12.5px; }
+
+    .drawer-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; z-index: 50; }
+    .drawer-backdrop.open { display: block; }
+    .drawer { position: fixed; top: 0; left: 0; bottom: 0; width: 270px; max-width: 80vw; background: #fff; z-index: 51; transform: translateX(-100%); transition: transform .22s ease; display: flex; flex-direction: column; padding-top: 20px; overflow-y: auto; }
+    .drawer.open { transform: translateX(0); }
+    .drawer-item { padding: 14px 20px; font-size: 14.5px; font-weight: 600; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; align-items: center; gap: 10px; color: #1f2937; }
+    .drawer-item.active-mode { background: #d4f8d4; color: #14532d; }
+    .drawer-item.blue { color: #1565c0; }
+    .drawer-item.red { color: var(--danger); margin-top: auto; border-top: 1px solid #f1f5f9; }
+
+    .cam-overlay { position: fixed; inset: 0; background: #111; z-index: 80; display: none; flex-direction: column; align-items: center; justify-content: space-between; padding: 28px 16px 32px; color: #fff; }
+    .cam-overlay.open { display: flex; }
+    .cam-header { text-align: center; }
+    .cam-instruction { font-size: 18px; font-weight: 700; color: #facc15; margin-bottom: 6px; }
+    .cam-score { font-size: 14px; color: #e5e7eb; }
+    .oval-wrap { position: relative; width: 250px; height: 320px; border-radius: 50%; overflow: hidden; border: 4px solid #ef4444; box-shadow: 0 0 28px rgba(239,68,68,0.45); background: #000; }
+    .oval-wrap.matched { border-color: #22c55e; box-shadow: 0 0 32px rgba(34,197,94,0.7); }
+    #camVideo { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+    .cam-actions { width: 100%; max-width: 320px; display: flex; gap: 10px; }
+
+    .safety-msg { text-align: center; font-size: 15px; color: #374151; margin: 8px 0 18px; line-height: 1.4; }
+    .receipt-box { background: #f3f4f6; border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+    .receipt-item { font-size: 15px; font-weight: 700; margin-bottom: 12px; color: #111; }
+    .receipt-item:last-child { margin-bottom: 0; }
+    .success-badge { text-align: center; font-size: 20px; font-weight: 800; color: var(--green-dark); margin: 12px 0 18px; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 90; }
+    .modal-backdrop.open { display: flex; }
+    .modal-card { background: #fff; border-radius: 14px; padding: 24px 20px; width: 100%; max-width: 360px; text-align: center; box-shadow: 0 12px 30px rgba(0,0,0,0.2); }
+    .modal-msg { font-size: 15px; font-weight: 600; color: #111; line-height: 1.5; margin-bottom: 18px; }
+
+    .list-item { padding: 12px; border-bottom: 1px solid #e5e7eb; font-size: 13.5px; }
+    .list-item:last-child { border-bottom: none; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; background: #e8f5e9; color: var(--green-dark); }
+    .badge.red { background: #ffebee; color: var(--danger); }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+
+  <div id="topbar" class="topbar" style="display:none;">
+    <button class="menu-btn" onclick="toggleDrawer(true)">&#9776;</button>
+  </div>
+
+  <div id="viewLogin" class="view active">
+    <div class="login-box">
+      <h1>Login Sistem Absensi</h1>
+      <p>Silakan login dengan Gmail pribadi Anda yang terdaftar.</p>
+      <div id="googleBtnWrap" class="google-wrap"></div>
+      <div id="manualLoginWrap">
+        <input type="email" id="emailInput" class="input-email" placeholder="contoh@gmail.com" />
+        <button class="btn btn-green" onclick="loginWithEmail()">Login dengan Email Terdaftar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewHome" class="view">
+    <div class="brand">
+      <div class="brand-logo">ABSENSI PRO</div>
+      <div class="brand-sub">Sistem Kehadiran &amp; Verifikasi Wajah</div>
+    </div>
+
+    <div id="modeTitle" class="page-title">Absensi Normal</div>
+    <div id="greetingText" class="greeting">Halo, Karyawan</div>
+    <div id="locStatus" class="loc-status">Mendeteksi lokasi GPS...</div>
+
+    <div id="normalButtons" class="btn-stack">
+      <button class="btn btn-green" onclick="startAttendance('Normal','Masuk Kerja')">Masuk Kerja</button>
+      <button class="btn btn-green" onclick="startAttendance('Normal','Mulai Istirahat')">Mulai Istirahat</button>
+      <button class="btn btn-green" onclick="startAttendance('Normal','Selesai Istirahat')">Selesai Istirahat</button>
+      <button class="btn btn-green" onclick="startAttendance('Normal','Pulang Kerja')">Pulang Kerja</button>
+    </div>
+
+    <div id="lemburButtons" class="btn-stack" style="display:none;">
+      <button class="btn btn-green" onclick="startAttendance('Lembur','Mulai Lembur')">Mulai Lembur</button>
+      <button class="btn btn-green" onclick="startAttendance('Lembur','Selesai Lembur')">Selesai Lembur</button>
+    </div>
+
+    <div class="card">
+      <div id="summaryTitle" class="card-title">Absen Normal Hari Ini</div>
+      <div id="summaryRows"></div>
+    </div>
+  </div>
+
+  <div id="viewSuccess" class="view" style="background:#fff; min-height:100vh;">
+    <div class="safety-msg">Fokus dan hati-hati dalam bekerja,<br>keselamatan utama!</div>
+    <div class="receipt-box">
+      <div class="receipt-item">Lokasi: <span id="recLokasi"></span></div>
+      <div class="receipt-item">Mode: <span id="recMode"></span></div>
+      <div class="receipt-item">Tipe: <span id="recTipe"></span></div>
+      <div class="receipt-item">Shift: <span id="recShift"></span></div>
+      <div class="receipt-item">Waktu: <span id="recWaktu"></span></div>
+    </div>
+    <div class="success-badge">&#10004; Absensi Berhasil!</div>
+    <button class="btn btn-green" onclick="backToHome()">Kembali ke Beranda</button>
+  </div>
+
+  <div id="viewSub" class="view">
+    <div id="subTitle" class="page-title" style="margin-bottom:14px;">Info</div>
+    <div id="subContent" class="card">Memuat data...</div>
+    <button class="btn btn-outline" onclick="backToHome()">Kembali ke Beranda</button>
+  </div>
+
+</div>
+
+<div id="drawerBackdrop" class="drawer-backdrop" onclick="toggleDrawer(false)"></div>
+<div id="drawer" class="drawer">
+  <div id="navNormal" class="drawer-item active-mode" onclick="switchMode('Normal')">Mode Normal</div>
+  <div id="navLembur" class="drawer-item" onclick="switchMode('Lembur')">Mode Lembur</div>
+  <div class="drawer-item" onclick="openSubMenu('history','History Absensi')">History Absensi</div>
+  <div class="drawer-item" onclick="openSubMenu('shift','Info Jadwal Shift')">Info Jadwal Shift</div>
+  <div class="drawer-item" onclick="openSubMenu('lokasi','Info Lokasi Kerja')">Info Lokasi Kerja</div>
+  <div class="drawer-item" onclick="openSubMenu('libur','Tgl Merah / Libur')">Tgl Merah / Libur</div>
+  <div class="drawer-item" onclick="openSubMenu('slip','Slip Gaji Terbaru')">Slip Gaji (Terbaru)</div>
+  <div class="drawer-item" onclick="openRules()">Ketentuan Absensi</div>
+  <div class="drawer-item blue" onclick="startFaceRegistration()">Daftarkan Master Wajah</div>
+  <div class="drawer-item" onclick="toggleLowEndMode()">Preset HP Kentang: <span id="lowEndLabel" style="margin-left:4px;font-weight:800;">OFF</span></div>
+  <div class="drawer-item red" onclick="logout()">Logout / Ganti Akun</div>
+</div>
+
+<div id="camOverlay" class="cam-overlay">
+  <div class="cam-header">
+    <div id="camInstruction" class="cam-instruction">Arahkan wajah ke dalam bingkai...</div>
+    <div id="camScore" class="cam-score">Memuat model deteksi wajah...</div>
+  </div>
+  <div id="ovalWrap" class="oval-wrap">
+    <video id="camVideo" autoplay playsinline muted></video>
+  </div>
+  <canvas id="camCanvas" style="display:none;"></canvas>
+  <div class="cam-actions">
+    <button class="btn btn-outline" onclick="closeCamera()">Batal</button>
+    <button id="btnCaptureManual" class="btn btn-green" style="display:none;" onclick="manualCapture()">Ambil Foto</button>
+  </div>
+</div>
+
+<div id="modalBackdrop" class="modal-backdrop">
+  <div class="modal-card">
+    <div id="modalMsg" class="modal-msg">Memproses...</div>
+    <button id="modalBtn" class="btn btn-green" onclick="closeModal()">Tutup</button>
+  </div>
+</div>
 <script>
   const GAS_API_URL = 'TEMPEL_URL_EXEC_ANDA_DISINI';
   const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
